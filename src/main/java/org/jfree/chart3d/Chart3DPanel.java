@@ -46,6 +46,7 @@ import org.jfree.chart3d.graphics3d.RenderedElement;
 import org.jfree.chart3d.graphics3d.RenderingInfo;
 import org.jfree.chart3d.graphics3d.swing.DisplayPanel3D;
 import org.jfree.chart3d.graphics3d.swing.Panel3D;
+import org.jfree.chart3d.graphics3d.swing.TouchGestureHandler;
 import org.jfree.chart3d.interaction.Chart3DMouseEvent;
 import org.jfree.chart3d.interaction.Chart3DMouseListener;
 import org.jfree.chart3d.internal.Args;
@@ -163,6 +164,10 @@ public class Chart3DPanel extends Panel3D implements Chart3DChangeListener,
      */
     @Override
     public void mouseClicked(MouseEvent e) {
+        TouchGestureHandler tgh = getTouchGestureHandler();
+        if (tgh != null && tgh.isGestureInProgress()) {
+            return;
+        }
         Object[] listeners = this.chartMouseListeners.getListeners(
                 Chart3DMouseListener.class);
         if (listeners.length == 0) {
@@ -190,6 +195,10 @@ public class Chart3DPanel extends Panel3D implements Chart3DChangeListener,
      */
     @Override
     public void mouseMoved(MouseEvent e) {
+        TouchGestureHandler tgh = getTouchGestureHandler();
+        if (tgh != null && tgh.isGestureInProgress()) {
+            return;
+        }
         Object[] listeners = this.chartMouseListeners.getListeners(
                 Chart3DMouseListener.class);
         if (listeners.length == 0) {
@@ -263,9 +272,8 @@ public class Chart3DPanel extends Panel3D implements Chart3DChangeListener,
     private void readObject(ObjectInputStream stream)
         throws IOException, ClassNotFoundException {
         stream.defaultReadObject();
-        // we create a new but empty chartMouseListeners list
+        initTransientState();
         this.chartMouseListeners = new EventListenerList();
-        // register as a listener with subcomponents...
         if (this.chart != null) {
             this.chart.addChangeListener(this);
         }

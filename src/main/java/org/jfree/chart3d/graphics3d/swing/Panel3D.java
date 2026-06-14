@@ -47,9 +47,11 @@ import java.awt.event.MouseWheelEvent;
 import java.awt.event.MouseWheelListener;
 import java.awt.geom.Dimension2D;
 import java.io.File;
+import java.util.EventListener;
 
 import javax.swing.JPanel;
 import javax.swing.ToolTipManager;
+import javax.swing.event.EventListenerList;
 
 import org.jfree.chart3d.internal.Args;
 import org.jfree.chart3d.export.ExportUtils;
@@ -117,6 +119,12 @@ public class Panel3D extends JPanel implements MouseListener,
     private Offset2D offsetAtMousePressed;
     
     private RenderingInfo renderingInfo;
+
+    private transient EventListenerList touchListeners;
+
+    private TouchGestureHandler touchGestureHandler;
+
+    private boolean touchGesturesEnabled = true;
     
     /**
      * Creates a new panel with the specified {@link Drawable3D} to
@@ -136,9 +144,12 @@ public class Panel3D extends JPanel implements MouseListener,
         this.panIncrement = Math.PI / 60;
         this.rotateIncrement = Math.PI / 60;
         this.rollIncrement = Math.PI / 60;
+        this.touchListeners = new EventListenerList();
+        this.touchGestureHandler = new TouchGestureHandler(this);
         addMouseListener(this);
         addMouseMotionListener(this);
         addMouseWheelListener(this);
+        addTouchListener(this.touchGestureHandler);
     }
 
     /**
@@ -266,6 +277,60 @@ public class Panel3D extends JPanel implements MouseListener,
      */
     public void setRollIncrement(double rollIncrement) {
         this.rollIncrement = rollIncrement;
+    }
+
+    public boolean isTouchGesturesEnabled() {
+        return this.touchGesturesEnabled;
+    }
+
+    public void setTouchGesturesEnabled(boolean enabled) {
+        this.touchGesturesEnabled = enabled;
+    }
+
+    public TouchGestureHandler getTouchGestureHandler() {
+        return this.touchGestureHandler;
+    }
+
+    public void addTouchListener(TouchListener listener) {
+        Args.nullNotPermitted(listener, "listener");
+        this.touchListeners.add(TouchListener.class, listener);
+    }
+
+    public void removeTouchListener(TouchListener listener) {
+        Args.nullNotPermitted(listener, "listener");
+        this.touchListeners.remove(TouchListener.class, listener);
+    }
+
+    public TouchListener[] getTouchListeners() {
+        return this.touchListeners.getListeners(TouchListener.class);
+    }
+
+    protected void fireTouchEvent(TouchEvent e) {
+        if (!this.touchGesturesEnabled) {
+            return;
+        }
+        TouchListener[] listeners = this.touchListeners.getListeners(
+                TouchListener.class);
+        TouchEvent.Type type = e.getType();
+        for (TouchListener listener : listeners) {
+            switch (type) {
+                case TOUCH_START:
+                    listener.touchStarted(e);
+                    break;
+                case TOUCH_MOVE:
+                    listener.touchMoved(e);
+                    break;
+                case TOUCH_END:
+                    listener.touchEnded(e);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    public void dispatchTouchEvent(TouchEvent e) {
+        fireTouchEvent(e);
     }
     
     /**
@@ -415,6 +480,10 @@ public class Panel3D extends JPanel implements MouseListener,
      */
     @Override
     public void mousePressed(MouseEvent e) {
+        if (this.touchGestureHandler != null 
+                && this.touchGestureHandler.isGestureInProgress()) {
+            return;
+        }
         this.lastClickPoint = e.getPoint();
         this.lastMovePoint = this.lastClickPoint;
         this.offsetAtMousePressed = this.drawable.getTranslate2D();
@@ -433,6 +502,10 @@ public class Panel3D extends JPanel implements MouseListener,
      */
     @Override
     public void mouseDragged(MouseEvent e) {
+        if (this.touchGestureHandler != null 
+                && this.touchGestureHandler.isGestureInProgress()) {
+            return;
+        }
         Point currPt = e.getPoint();
         if (e.isAltDown()) {
             Offset2D offset = this.offsetAtMousePressed;
@@ -466,6 +539,10 @@ public class Panel3D extends JPanel implements MouseListener,
      */
     @Override
     public void mouseWheelMoved(MouseWheelEvent mwe) {
+        if (this.touchGestureHandler != null 
+                && this.touchGestureHandler.isGestureInProgress()) {
+            return;
+        }
         float units = mwe.getUnitsToScroll();
         double maxViewingDistance = this.maxViewingDistanceMultiplier 
                 * this.minViewingDistance;
@@ -508,6 +585,26 @@ public class Panel3D extends JPanel implements MouseListener,
     @Deprecated
     void writeAsSVG(File file, int w, int h) {
         ExportUtils.writeAsSVG(this.drawable, w, h, file);
+    }
+
+    @Override
+    public <T extends EventListener> T[] getListeners(Class<T> listenerType) {
+        if (listenerType == TouchListener.class) {
+            return this.touchListeners.getListeners(listenerType);
+        }
+        return super.getListeners(listenerType);
+    }
+
+    protected void initTransientState() {
+        this.touchListeners = new EventListenerList();
+        this.touchGestureHandler = new TouchGestureHandler(this);
+        addTouchListener(this.touchGestureHandler);
+    }
+
+    private void readObject(java.io.ObjectInputStream stream)
+            throws java.io.IOException, ClassNotFoundException {
+        stream.defaultReadObject();
+        initTransientState();
     }
   
 }
